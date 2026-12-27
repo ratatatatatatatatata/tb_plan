@@ -649,13 +649,13 @@ footer{padding:calc(110*var(--u)) calc(90*var(--u)) calc(40*var(--u))}
       <p class="contact-p">Юу хийхийг хүсэж байгаагаа бичээрэй — бид төлөвлөгөө, үнийн саналтайгаар эргэн холбогдоно.</p>
       <div class="ctags"><span><i class="live-dot"></i>Захиалга авч байна</span><span>Улаанбаатар, Монгол</span></div>
     </div>
-    <form id="contactForm" novalidate>
+    <form id="contactForm" method="post" action="#contact">
       <div class="frow">
-        <label>Нэр<input type="text" name="name" placeholder="Таны нэр" autocomplete="name" required></label>
-        <label>Утас эсвэл и-мэйл<input type="text" name="contact" placeholder="9900 0000" required></label>
+        <label>Нэр<input type="text" name="name" placeholder="Таны нэр" autocomplete="name" maxlength="100" required></label>
+        <label>Утас эсвэл и-мэйл<input type="text" name="contact" placeholder="9900 0000 эсвэл и-мэйл" maxlength="150" required></label>
       </div>
       <label>Үйлчилгээ
-        <select name="service" id="serviceSelect">
+        <select name="service" id="serviceSelect" required>
           <option value="">— Сонгоно уу —</option>
           <option value="web">01 · Вэб сайт</option>
           <option value="web-social">02 · Вэб + Сошиал</option>
@@ -663,8 +663,11 @@ footer{padding:calc(110*var(--u)) calc(90*var(--u)) calc(40*var(--u))}
           <option value="other">Бусад / мэдэхгүй байна</option>
         </select>
       </label>
-      <label>Мессеж<textarea name="message" placeholder="Ямар үйлчилгээ хэрэгтэйгээ товч бичээрэй..." required></textarea></label>
-      <button class="send" type="submit">Илгээх</button>
+      <label>Мессеж<textarea name="message" placeholder="Ямар үйлчилгээ хэрэгтэйгээ товч бичээрэй..." maxlength="1800" required></textarea></label>
+      <div hidden aria-hidden="true"><label>Вэбсайт<input name="website" tabindex="-1" autocomplete="off"></label></div>
+      <label style="display:flex;align-items:flex-start;gap:10px;line-height:1.5;font-size:14px"><input type="checkbox" name="consent" required style="width:18px;height:18px;flex:0 0 18px;accent-color:var(--accent);margin-top:3px"> <span>Үнийн санал, үйлчилгээний хүсэлтэд хариу өгөх зорилгоор холбоо барих мэдээллээ TB PLAN-д хадгалуулахыг зөвшөөрч байна. Нууц, эмзэг мэдээлэл бүү оруулна уу.</span></label>
+      <button class="send" type="submit" disabled>Илгээх</button>
+      <noscript><p>Хүсэлт илгээхийн тулд JavaScript-ийг идэвхжүүлнэ үү.</p></noscript>
       <p class="hint" id="formHint" role="status"></p>
     </form>
   </div>
@@ -693,6 +696,34 @@ footer{padding:calc(110*var(--u)) calc(90*var(--u)) calc(40*var(--u))}
   <span class="lb-count" id="lbCount"></span>
 </div>
 
+<script>
+(function(){
+'use strict';
+var form=document.getElementById('contactForm'), hint=document.getElementById('formHint'), btn=form.querySelector('button[type=submit]');
+var key='', snapshot='', sending=false;
+btn.disabled=false;
+form.addEventListener('submit',async function(e){
+ e.preventDefault();
+ if(sending||!form.reportValidity())return;
+ var d=Object.fromEntries(new FormData(form).entries());
+ d.name=d.name.trim();d.contact=d.contact.trim();d.message=d.message.trim();d.consent=d.consent==='on';
+ if(!d.name||!d.contact||!d.message){hint.className='hint err';hint.textContent='Нэр, холбоо барих мэдээлэл, мессежээ бөглөнө үү.';return;}
+ var signature=JSON.stringify(d);
+ if(signature!==snapshot){snapshot=signature;key=crypto.randomUUID();}
+ d.request_key=key;
+ sending=true;btn.disabled=true;btn.textContent='Илгээж байна…';hint.className='hint';hint.textContent='';
+ var controller=new AbortController(), timer=setTimeout(function(){controller.abort();},12000);
+ try{
+  var r=await fetch('https://tbplan-contact-inbox.tumee-jav.chatgpt.site/api/inquiry',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(d),signal:controller.signal});
+  var result=await r.json();
+  if(!r.ok||result.ok!==true||!result.reference)throw new Error(result.error||'Хүсэлт хадгалагдсангүй. Дахин оролдоно уу.');
+  hint.textContent='Баярлалаа! Таны хүсэлт амжилттай бүртгэгдлээ. Дугаар: '+result.reference;
+  form.reset();snapshot='';key='';
+ }catch(e){hint.className='hint err';hint.textContent=e.name==='AbortError'?'Хариу удааширлаа. Мэдээллийг алдалгүй дахин илгээнэ үү.':(e.message==='Failed to fetch'?'Холболт тасарлаа. Дахин оролдоно уу.':e.message);}
+ finally{clearTimeout(timer);sending=false;btn.disabled=false;btn.textContent='Илгээх';}
+});
+})();
+</script>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/gsap/3.12.5/gsap.min.js"></script>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/gsap/3.12.5/ScrollTrigger.min.js"></script>
 <script>
@@ -1116,19 +1147,7 @@ var q = new URLSearchParams(location.search).get('service');
 var MAP = {web:'web', 'web-social':'web-social', social:'web-social', media:'content', content:'content'};
 if (q) sel.value = MAP[q] || 'other';
 
-/* ---------- contact form ---------- */
-var form = document.getElementById('contactForm'), hint = document.getElementById('formHint');
-var NAMES = {web:'Вэб сайт', 'web-social':'Вэб + Сошиал', content:'Контент', other:'Бусад'};
-form.addEventListener('submit', function(e){
-  e.preventDefault();
-  var d = Object.fromEntries(new FormData(form).entries());
-  if (!d.name.trim() || !d.contact.trim() || !d.message.trim()){
-    hint.className = 'hint err'; hint.textContent = 'Нэр, холбоо барих мэдээлэл, мессежээ бөглөнө үү.'; return;
-  }
-  hint.className = 'hint';
-  hint.textContent = 'Баярлалаа, ' + d.name.trim() + '! ' + (d.service ? '«' + NAMES[d.service] + '» үйлчилгээний ' : '') + 'хүсэлтийг тань хүлээн авлаа. Удахгүй холбогдоно.';
-  form.reset();
-});
+
 })();
 </script>
 
